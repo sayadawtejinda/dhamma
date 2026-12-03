@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { appId } from './firebaseConfig';
@@ -13,6 +13,9 @@ const SETTINGS = () => doc(db, `artifacts/${appId}/public/data/config/paramiRepo
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const RUN_URL = 'https://github.com/sayadawtejinda/dhamma/actions/workflows/parami-report.yml';
 const when = (ms) => (ms ? new Date(ms).toLocaleString() : '');
+const FULL_URL = () => `${import.meta.env.BASE_URL}paramiReportFull.json?v=${Date.now()}`;
+// Always asks the server for the newest file (never the browser's or the CDN's remembered copy).
+const fetchFull = () => fetch(FULL_URL(), { cache: 'no-store' }).then(r => (r.ok ? r.json() : null));
 
 export default function ParamiReportEditor() {
   const [open, setOpen] = useState(false);
@@ -21,14 +24,18 @@ export default function ParamiReportEditor() {
   const [settings, setSettings] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [waiting, setWaiting] = useState(false);
+  const pollRef = useRef(null);
+
+  const stopPoll = () => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; } setWaiting(false); };
+  useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
   const load = async () => {
     setError('');
+    setNotice('');
     try {
-      const [res, snap] = await Promise.all([
-        fetch(`${import.meta.env.BASE_URL}paramiReportFull.json?${Date.now()}`).then(r => (r.ok ? r.json() : null)),
-        getDoc(SETTINGS()),
-      ]);
+      const [res, snap] = await Promise.all([fetchFull(), getDoc(SETTINGS())]);
       const s = snap.exists() ? snap.data() : {};
       if (!res) { setError('The report data is not ready yet. Press Run on GitHub to make it.'); }
       setFull(res);
@@ -37,17 +44,46 @@ export default function ParamiReportEditor() {
     } catch (e) { console.error(e); setError('Could not load. Please try again.'); }
   };
 
-  const toggleOpen = () => { const next = !open; setOpen(next); if (next && !full) load(); };
+  const toggleOpen = () => { const next = !open; setOpen(next); if (next) load(); }; // reload every time it is opened
 
   const confirm = async () => {
     setBusy(true);
     try {
       await setDoc(SETTINGS(), { hidden: Object.keys(hidden), savedAt: Date.now() }, { merge: true });
       setSettings(prev => ({ ...prev, hidden: Object.keys(hidden), savedAt: Date.now() }));
-      alert('Saved. Now open GitHub and press Run workflow on "Parami report" (the link under the table), and a few minutes later students see it.');
-    } catch (e) { console.error(e); alert('Could not confirm. Please try again.'); }
+      setError('');
+      setNotice('✅ Saved. The students\' page does not change yet. Next: press "Run on GitHub", then "Run workflow".');
+    } catch (e) { console.error(e); setNotice(''); setError('Could not save. Please try again.'); }
     setBusy(false);
   };
+
+  // After "Run on GitHub": check for a newer report file every 10 seconds (up to 6 minutes) and show it when it arrives.
+  const startWatching = () => {
+    stopPoll();
+    const before = full ? full.generatedAt : null;
+    const startedAt = Date.now();
+    setWaiting(true);
+    setNotice('');
+    pollRef.current = setInterval(async () => {
+      try {
+        const res = await fetchFull();
+        if (res && res.generatedAt !== before) {
+          setFull(res);
+          stopPoll();
+          setNotice('✅ New report data arrived.');
+          return;
+        }
+      } catch (e) { console.error(e); }
+      if (Date.now() - startedAt > 6 * 60 * 1000) {
+        stopPoll();
+        setError('Still the old data after 6 minutes. On GitHub, open Actions and check that "Parami report" finished with a green tick. If it did, the website may not have been updated yet.');
+      }
+    }, 10000);
+  };
+
+  const genMs = full ? Date.parse(full.generatedAt) : 0;
+  const savedMs = settings.savedAt || 0;
+  const pendingRun = savedMs > 0 && genMs > 0 && savedMs > genMs; // saved after the last report was made
 
   const rows = full ? full.students.map(s => {
     const cl = s.classes.filter(c => !hidden[c.classId]);
@@ -63,9 +99,13 @@ export default function ParamiReportEditor() {
       {open && (
         <div className="mt-3 p-4 rounded-xl bg-pink-50 border border-pink-200">
           {error && <p className="text-sm text-red-600 mb-2">{error}</p>}
+          {notice && <p className="text-sm text-emerald-700 font-semibold mb-2">{notice}</p>}
+          {waiting && <p className="text-sm text-amber-700 font-semibold mb-2">⏳ Waiting for GitHub to finish… (checking every 10 seconds)</p>}
           {full && (
             <>
-              <p className="text-sm text-gray-600 mb-2">{full.students.length} students · data as of {when(Date.parse(full.generatedAt))}</p>
+              <p className="text-sm text-gray-600 mb-2">{full.students.length} students · data as of {when(genMs)}
+                <button type="button" onClick={load} className="ml-3 text-xs font-semibold text-pink-700 underline">🔄 Reload data</button>
+              </p>
               <p className="text-sm font-semibold text-gray-700 mb-1">Tap a class to leave it out:</p>
               <div className="flex flex-wrap gap-2 mb-3">
                 {full.classes.map(c => (
@@ -101,12 +141,14 @@ export default function ParamiReportEditor() {
             <button type="button" disabled={busy || !full} onClick={confirm} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-bold hover:bg-emerald-700 disabled:opacity-50">
               {busy ? '…' : '✅ Save my choice'}
             </button>
-            <a href={RUN_URL} target="_blank" rel="noreferrer" className="px-4 py-2 bg-gray-800 text-white rounded-lg text-sm font-bold hover:bg-gray-900">▶ Run on GitHub ↗</a>
+            <a href={RUN_URL} target="_blank" rel="noreferrer" onClick={startWatching} className="px-4 py-2 bg-gray-800 text-white rounded-lg text-sm font-bold hover:bg-gray-900">▶ Run on GitHub ↗</a>
             <a href={`${import.meta.env.BASE_URL}parami-report.html`} target="_blank" rel="noreferrer" className="text-sm font-semibold text-pink-700 underline">Students' page ↗</a>
           </div>
           <p className="text-xs text-gray-500 mt-2">
             {settings.savedAt ? `Saved ${when(settings.savedAt)}.` : 'Nothing saved yet.'}
             {changed ? ' You have changes that are not saved yet.' : ''}
+            {!changed && pendingRun ? ' Saved, but the report has not been rebuilt yet. Press Run on GitHub.' : ''}
+            {!changed && savedMs > 0 && !pendingRun ? ' The report already includes this choice.' : ''}
           </p>
           <p className="text-xs text-gray-400 mt-1">1) Save my choice. 2) Run on GitHub → "Run workflow" (it brings the newest scores and any new classes, and updates the students' page). Do this when you want a new report, for example once a year.</p>
         </div>
