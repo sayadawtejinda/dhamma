@@ -47,6 +47,24 @@
       "name": "Bagan Temple-View Villa",
       "image": "images/0017.jpg",
       "cost": 12000
+    },
+    {
+      "id": "house-0018",
+      "name": "Mandalay Teak Palace",
+      "image": "images/0018.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0019",
+      "name": "Royal House",
+      "image": "images/0019.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0020",
+      "name": "Island Pool House",
+      "image": "images/0020.jpg",
+      "cost": 12000
     }
   ]
 }
