@@ -4173,8 +4173,13 @@ export const pickQuizBreakIndex = () => {
   if (i === last) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n; // any other game, equally likely
   return i;
 };
-export const QuizBreakGame = ({ lessonId, ...rest }) => {
-  const [idx] = useState(pickQuizBreakIndex); // picked once when the break opens, so a re-render never changes the game
+// The app that shows the break can pick the game itself (pickQuizBreakIndex) and pass it as gameIndex, so that the name it shows on
+// the button ("🍚 Alms round") is exactly the game that opens: quizBreakNameAt(gameIndex). Without gameIndex a random one is picked here.
+export const QuizBreakGame = ({ lessonId, gameIndex, ...rest }) => {
+  const n = QUIZ_BREAK_GAMES.length;
+  const given = Number.isInteger(gameIndex);
+  const [ownIdx] = useState(() => (given ? 0 : pickQuizBreakIndex())); // picked once when the break opens
+  const idx = (((given ? gameIndex : ownIdx) % n) + n) % n;
   useEffect(() => { rememberBreak(idx); }, [idx]);
   const Game = QUIZ_BREAK_GAMES[idx];
   return <Game {...rest} />;

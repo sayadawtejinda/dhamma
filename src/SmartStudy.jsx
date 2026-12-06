@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { QuizBreakGame, BIRD_COIN_CAP, quizBreakNameFor } from './quizBreakGames';
+import { QuizBreakGame, BIRD_COIN_CAP, quizBreakNameAt, pickQuizBreakIndex } from './quizBreakGames';
 import { loadClassMeta, setClassMeta, bumpLessonVersion } from './classMeta';
 import { signInAnonymously, onAuthStateChanged } from 'firebase/auth';
 import { 
@@ -2232,6 +2232,9 @@ const SmartStudyApp = ({ entryRequest, onExit, isActive }) => {
   const [quizRoundStart, setQuizRoundStart] = useState(0);
   const [quizRoundEnd, setQuizRoundEnd] = useState(4);
   const [quizBreakNext, setQuizBreakNext] = useState(null); // where the quiz resumes after the bird game
+  // The break game that comes next: picked ahead (random, never the same as the last one shown) so that the name on the
+  // round's last button and the game that then opens are the same game.
+  const [breakGameIdx, setBreakGameIdx] = useState(() => pickQuizBreakIndex());
   const quizOriginalRef = useRef([]);      // the lesson's questions for this attempt (each with its _i)
   const quizMasteryRef = useRef({});       // _i -> was it answered right the LAST time it was asked
   const birdCoinsEarnedRef = useRef(0);      // bird-game coins already earned for this lesson (capped)
@@ -3678,7 +3681,7 @@ const SmartStudyApp = ({ entryRequest, onExit, isActive }) => {
     setQuizRound(1); setQuizRoundStart(0); setQuizRoundEnd(Math.min(QUIZ_ROUND_SIZE, run.length) - 1); setQuizBreakNext(null);
     // Coins (bird game, bonus) are only for the FIRST time a student takes a lesson.
     quizCoinsEligibleRef.current = !(allMyScoresGlobal || []).some(sc => sc.studentName === userName && sc.classId === classId && sc.lessonId === lesson.lessonId);
-    birdCoinsEarnedRef.current = 0; setBirdCoinsLeft(BIRD_COIN_CAP);
+    birdCoinsEarnedRef.current = 0; setBirdCoinsLeft(BIRD_COIN_CAP); setBreakGameIdx(pickQuizBreakIndex());
     if (quizCoinsEligibleRef.current) {
       // a failed first try leaves no score, so ask what was already paid for this lesson (one small read)
       getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'smartStudyQuizCoins', `${classId}_${encodeURIComponent(userName)}_${lesson.lessonId}_birds`))
@@ -3800,6 +3803,7 @@ const SmartStudyApp = ({ entryRequest, onExit, isActive }) => {
 
   const handleBirdGameDone = useCallback((coins) => {
     if (coins > 0) { awardQuizCoins('birds', coins, `_r${quizRound}`); birdCoinsEarnedRef.current += coins; setBirdCoinsLeft(Math.max(0, BIRD_COIN_CAP - birdCoinsEarnedRef.current)); }
+    setBreakGameIdx(pickQuizBreakIndex());
     advanceQuiz(true);
   }, [awardQuizCoins, advanceQuiz, quizRound]);
 
@@ -3898,9 +3902,9 @@ const SmartStudyApp = ({ entryRequest, onExit, isActive }) => {
         const quizOrigLen = quizOriginalRef.current.length || quizQuestions.length;
         const inPractice = currentQuestionIndex >= quizOrigLen;
         const roundLast = currentQuestionIndex === quizRoundEnd;
-        return <QuizView quiz={quizQuestions[currentQuestionIndex]} questionNumber={currentQuestionIndex + 1} totalQuestions={quizOrigLen} timerValue={timerValue} feedback={showFeedback} onAnswerSelect={handleAnswerSubmit} onNext={handleNextQuestion} isLastQuestion={roundLast && currentQuestionIndex >= quizOrigLen - 1} totalScore={currentQuizScore} userName={userName} activeLesson={currentLesson} showPreview={showPreview} quickAnswers={quickAnswers} onToggleQuick={toggleQuickAnswers} isSavingScore={isSavingScore} competitors={inPractice ? [] : quizCompetitors} roundNumber={quizRound} roundQuestionNumber={currentQuestionIndex - quizRoundStart + 1} roundTotal={quizRoundEnd - quizRoundStart + 1} isPractice={inPractice} nextLabel={roundLast ? ((quizCoinsEligibleRef.current && !(currentQuestionIndex >= quizOrigLen - 1 && Object.values(quizMasteryRef.current).filter(Boolean).length >= Math.floor(quizOrigLen * 0.8))) ? quizBreakNameFor(currentLesson?.lessonId) : (currentQuestionIndex >= quizOrigLen - 1 ? 'Finish' : 'Continue')) : 'Next'} />;
+        return <QuizView quiz={quizQuestions[currentQuestionIndex]} questionNumber={currentQuestionIndex + 1} totalQuestions={quizOrigLen} timerValue={timerValue} feedback={showFeedback} onAnswerSelect={handleAnswerSubmit} onNext={handleNextQuestion} isLastQuestion={roundLast && currentQuestionIndex >= quizOrigLen - 1} totalScore={currentQuizScore} userName={userName} activeLesson={currentLesson} showPreview={showPreview} quickAnswers={quickAnswers} onToggleQuick={toggleQuickAnswers} isSavingScore={isSavingScore} competitors={inPractice ? [] : quizCompetitors} roundNumber={quizRound} roundQuestionNumber={currentQuestionIndex - quizRoundStart + 1} roundTotal={quizRoundEnd - quizRoundStart + 1} isPractice={inPractice} nextLabel={roundLast ? ((quizCoinsEligibleRef.current && !(currentQuestionIndex >= quizOrigLen - 1 && Object.values(quizMasteryRef.current).filter(Boolean).length >= Math.floor(quizOrigLen * 0.8))) ? quizBreakNameAt(breakGameIdx) : (currentQuestionIndex >= quizOrigLen - 1 ? 'Finish' : 'Continue')) : 'Next'} />;
       case 'quizBreak':
-        return <QuizBreakGame key={quizRound} lessonId={currentLesson?.lessonId} coinsLeft={birdCoinsLeft} onDone={handleBirdGameDone} />;
+        return <QuizBreakGame key={quizRound} gameIndex={breakGameIdx} coinsLeft={birdCoinsLeft} onDone={handleBirdGameDone} />;
       case 'studentProfile': return <StudentProfileView allScores={allScores} selectedName={selectedName} handleSetView={handleSetView} setSelectedLessonId={setSelectedLessonId} playClickSound={playClickSound} setSelectedAgeLevel={setSelectedAgeLevel} previousView={previousView} userName={userName} globalLeaderboardScores={globalLeaderboardScores} heartCounts={heartCounts} myTotalLessonsCompletedAllClasses={myTotalLessonsCompletedAllClasses}/>;
       case 'lessonLeaderboard': return <LessonLeaderboardView allScores={allScores} selectedLessonId={selectedLessonId} handleSetView={handleSetView} setSelectedName={setSelectedName} playClickSound={playClickSound} heartCounts={heartCounts} handleHeartClick={handleHeartClick} setSelectedAgeLevel={setSelectedAgeLevel} userName={userName} previousView={previousView} />;
       case 'globalLeaderboard': return <GlobalLeaderboardView globalLeaderboardScores={globalLeaderboardScores} handleSetView={handleSetView} previousView={previousView} setSelectedName={setSelectedName} playClickSound={playClickSound} heartCounts={heartCounts} handleHeartClick={handleHeartClick} setSelectedAgeLevel={setSelectedAgeLevel} userName={userName} />;
