@@ -4147,7 +4147,35 @@ export const quizBreakNameAt = (i) => (QUIZ_BREAK_GAME_NAMES[i % QUIZ_BREAK_GAME
 export const quizBreakNameFor = (lessonId) => quizBreakNameAt(hashOf(lessonId) % QUIZ_BREAK_GAMES.length);
 const hashOf = (s) => { let h = 0; String(s ?? '').split('').forEach(ch => { h = (h * 31 + ch.charCodeAt(0)) >>> 0; }); return h; };
 export const quizBreakGameFor = (lessonId) => QUIZ_BREAK_GAMES[hashOf(lessonId) % QUIZ_BREAK_GAMES.length];
+// ---------------------------------------------------------------------------------------------------------------------
+// WHICH GAME IS SHOWN
+// Every time a break starts a game is picked AT RANDOM, but never the same game twice in a row.
+// The last game shown is remembered (in memory, and in localStorage so it also holds after a reload and between lessons).
+// quizBreakGameFor / quizBreakNameFor above still give the old fixed-per-lesson game; they are kept only so that any other
+// file that imports them keeps working. QuizBreakGame no longer uses them.
+// ---------------------------------------------------------------------------------------------------------------------
+const LAST_BREAK_KEY = 'quizBreakLastGame';
+let lastBreakIdx = -1;
+const readLastBreak = () => {
+  if (lastBreakIdx >= 0) return lastBreakIdx;
+  try { const v = parseInt(localStorage.getItem(LAST_BREAK_KEY), 10); return Number.isInteger(v) ? v : -1; } catch { return -1; }
+};
+const rememberBreak = (i) => {
+  lastBreakIdx = i;
+  try { localStorage.setItem(LAST_BREAK_KEY, String(i)); } catch { /* private mode: the in-memory value is enough */ }
+};
+// A random game number, different from the one shown last time. (It only reads; rememberBreak saves what was really shown.)
+export const pickQuizBreakIndex = () => {
+  const n = QUIZ_BREAK_GAMES.length;
+  if (n <= 1) return 0;
+  const last = readLastBreak();
+  let i = Math.floor(Math.random() * n);
+  if (i === last) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n; // any other game, equally likely
+  return i;
+};
 export const QuizBreakGame = ({ lessonId, ...rest }) => {
-  const Game = quizBreakGameFor(lessonId);
+  const [idx] = useState(pickQuizBreakIndex); // picked once when the break opens, so a re-render never changes the game
+  useEffect(() => { rememberBreak(idx); }, [idx]);
+  const Game = QUIZ_BREAK_GAMES[idx];
   return <Game {...rest} />;
 };
