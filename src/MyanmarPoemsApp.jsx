@@ -273,7 +273,7 @@ export default function MyanmarPoemsApp({ entryRequest, onExit, hideOwnOnlineBad
 
   // A rest game for every 5 poems the student really sang themselves (the confirmed self-recitations the app already counts,
   // at most once per poem per day). Counted on this device only (localStorage, no Firebase); a ready game waits behind the
-  // 🎮 button (at most 3 saved up); the games rotate through the whole list; the games pay 100 coins in all (POEM_GAME_COIN_TOTAL) into this
+  // 🎮 button (at most 3 saved up); the games are picked at random (never the same one twice in a row); the games pay 100 coins in all (POEM_GAME_COIN_TOTAL) into this
   // app's own coins (the vanilla code below does the paying, see 'mpoems-game-coins').
   const POEM_GAME_EVERY = 5;
   const POEM_GAME_COIN_TOTAL = 100; // game coins in all, for ever, per student (kept on the roster doc as gameCoins), whatever else is earned
@@ -282,8 +282,16 @@ export default function MyanmarPoemsApp({ entryRequest, onExit, hideOwnOnlineBad
   const [gameBanner, setGameBanner] = useState(false);
   const [playingGame, setPlayingGame] = useState(false);
   const gameKey = `poemGame:${(studentName || '').trim()}`;
-  const readGame = () => { try { const j = JSON.parse(localStorage.getItem(gameKey) || '{}'); return { n: +j.n || 0, ready: +j.ready || 0, idx: +j.idx || 0 }; } catch (e) { return { n: 0, ready: 0, idx: 0 }; } };
+  const readGame = () => { try { const j = JSON.parse(localStorage.getItem(gameKey) || '{}'); return { n: +j.n || 0, ready: +j.ready || 0, idx: (j.idx === undefined || j.idx === null) ? null : (+j.idx || 0) }; } catch (e) { return { n: 0, ready: 0, idx: null }; } };
   const writeGame = (g) => { try { localStorage.setItem(gameKey, JSON.stringify(g)); } catch (e) { /* optional */ } };
+  // idx in the store is the game that comes NEXT (the button names it, and it is the one that opens). It is picked at random,
+  // never the same as `avoid` (the game just played), and kept in the store so a refresh does not change it.
+  const pickPoemGameIdx = (avoid) => {
+    const n = QUIZ_BREAK_GAMES.length;
+    let i = Math.floor(Math.random() * n);
+    if (n > 1 && i === avoid) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    return i;
+  };
   useEffect(() => {
     if (!studentName) return undefined;
     setGamesReady(readGame().ready);
@@ -292,7 +300,7 @@ export default function MyanmarPoemsApp({ entryRequest, onExit, hideOwnOnlineBad
       const g = readGame();
       const n = g.n + 1;
       const earned = n >= POEM_GAME_EVERY;
-      const next = { n: earned ? 0 : n, ready: Math.min(3, g.ready + (earned ? 1 : 0)), idx: g.idx };
+      const next = { n: earned ? 0 : n, ready: Math.min(3, g.ready + (earned ? 1 : 0)), idx: g.idx == null ? pickPoemGameIdx(-1) : g.idx };
       writeGame(next);
       if (next.ready !== g.ready) { setGamesReady(next.ready); setGameBanner(true); setTimeout(() => setGameBanner(false), 5000); }
     };
@@ -302,7 +310,7 @@ export default function MyanmarPoemsApp({ entryRequest, onExit, hideOwnOnlineBad
   const finishPoemGame = (coins) => {
     if (coins > 0) { gameCoinsRef.current += coins; window.dispatchEvent(new CustomEvent('mpoems-game-coins', { detail: coins })); }
     const g = readGame();
-    const next = { n: g.n, ready: gameCoinsRef.current >= POEM_GAME_COIN_TOTAL ? 0 : Math.max(0, g.ready - 1), idx: g.idx + 1 };
+    const next = { n: g.n, ready: gameCoinsRef.current >= POEM_GAME_COIN_TOTAL ? 0 : Math.max(0, g.ready - 1), idx: pickPoemGameIdx(g.idx == null ? -1 : g.idx % QUIZ_BREAK_GAMES.length) };
     writeGame(next);
     setGamesReady(next.ready);
     setPlayingGame(false);
@@ -2616,10 +2624,10 @@ export default function MyanmarPoemsApp({ entryRequest, onExit, hideOwnOnlineBad
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[10040] bg-purple-600 text-white font-extrabold text-sm sm:text-base rounded-full px-4 py-2 shadow-xl pointer-events-none">🎮 You sang {POEM_GAME_EVERY} poems! A game is ready!</div>
       )}
       {gamesReady > 0 && !playingGame && studentName && (
-        <button onClick={() => setPlayingGame(true)} className="fixed left-3 bottom-20 z-[10040] bg-purple-600 hover:bg-purple-700 text-white font-extrabold rounded-full shadow-xl px-4 py-3 animate-bounce" aria-label="Play a game">🎮 Play: {quizBreakNameAt(readGame().idx)}{gamesReady > 1 ? ` (${gamesReady})` : ''}</button>
+        <button onClick={() => setPlayingGame(true)} className="fixed left-3 bottom-20 z-[10040] bg-purple-600 hover:bg-purple-700 text-white font-extrabold rounded-full shadow-xl px-4 py-3 animate-bounce" aria-label="Play a game">🎮 Play: {quizBreakNameAt(readGame().idx ?? 0)}{gamesReady > 1 ? ` (${gamesReady})` : ''}</button>
       )}
       {playingGame && (() => {
-        const Game = QUIZ_BREAK_GAMES[readGame().idx % QUIZ_BREAK_GAMES.length];
+        const Game = QUIZ_BREAK_GAMES[(readGame().idx ?? 0) % QUIZ_BREAK_GAMES.length];
         return <div className="fixed inset-0 z-[10060] bg-black"><Game coinsLeft={Math.max(0, POEM_GAME_COIN_TOTAL - gameCoinsRef.current)} onDone={finishPoemGame} /></div>;
       })()}
       {!hideOwnOnlineBadge && (
