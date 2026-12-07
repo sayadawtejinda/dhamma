@@ -853,7 +853,7 @@ export default function MyanmarReaderApp({ entryRequest, onExit, isActive }) {
   // The day's re-reading total is kept on the roster doc (not derived from
   // the spendable balance, which a student can deposit away at any time).
   // A rest game for every 300 points of reading (reading is tiring): the points are counted on this device only (localStorage,
-  // no Firebase), a ready game waits behind the 🎮 button (at most 3 saved up), and the games rotate through the whole list.
+  // no Firebase), a ready game waits behind the 🎮 button (at most 3 saved up), and the games are picked at random (never the same one twice in a row).
   // The games pay into this student's Reader wallet, 100 coins in all (READER_GAME_COIN_TOTAL), and then stop.
   const READER_GAME_EVERY = 300;
   const READER_GAME_COIN_TOTAL = 100; // game coins in all, for ever, per student (kept on the roster doc as gameCoins), whatever else is earned
@@ -862,15 +862,23 @@ export default function MyanmarReaderApp({ entryRequest, onExit, isActive }) {
   const [gameBanner, setGameBanner] = useState(false);
   const [playingGame, setPlayingGame] = useState(false);
   const gameStoreKey = () => `readerGame:${(studentName || '').trim()}`;
-  const readGameStore = () => { try { const j = JSON.parse(localStorage.getItem(gameStoreKey()) || '{}'); return { pts: +j.pts || 0, ready: +j.ready || 0, idx: +j.idx || 0 }; } catch (e) { return { pts: 0, ready: 0, idx: 0 }; } };
+  const readGameStore = () => { try { const j = JSON.parse(localStorage.getItem(gameStoreKey()) || '{}'); return { pts: +j.pts || 0, ready: +j.ready || 0, idx: (j.idx === undefined || j.idx === null) ? null : (+j.idx || 0) }; } catch (e) { return { pts: 0, ready: 0, idx: null }; } };
   const writeGameStore = (g) => { try { localStorage.setItem(gameStoreKey(), JSON.stringify(g)); } catch (e) { /* optional */ } };
+  // idx in the store is the game that comes NEXT (the button names it, and it is the one that opens). It is picked at random,
+  // never the same as `avoid` (the game just played), and kept in the store so a refresh does not change it.
+  const pickReaderGameIdx = (avoid) => {
+    const n = QUIZ_BREAK_GAMES.length;
+    let i = Math.floor(Math.random() * n);
+    if (n > 1 && i === avoid) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    return i;
+  };
   useEffect(() => { setGamesReady(studentName ? readGameStore().ready : 0); }, [studentName]); // eslint-disable-line react-hooks/exhaustive-deps
   const trackGamePoints = (amount) => {
     if (!studentName || isTeacherMode || gameCoinsRef.current >= READER_GAME_COIN_TOTAL) return; // all 100 game coins given: no more games
     const g = readGameStore();
     const pts = g.pts + amount;
     const earned = Math.floor(pts / READER_GAME_EVERY);
-    const next = { pts: pts % READER_GAME_EVERY, ready: Math.min(3, g.ready + earned), idx: g.idx };
+    const next = { pts: pts % READER_GAME_EVERY, ready: Math.min(3, g.ready + earned), idx: g.idx == null ? pickReaderGameIdx(-1) : g.idx };
     writeGameStore(next);
     if (next.ready !== g.ready) {
       setGamesReady(next.ready);
@@ -884,7 +892,7 @@ export default function MyanmarReaderApp({ entryRequest, onExit, isActive }) {
       setDoc(readerRosterDocRef(studentName), { coinBalance: increment(coins), gameCoins: increment(coins) }, { merge: true }).catch(() => {});
     }
     const g = readGameStore();
-    const next = { pts: g.pts, ready: gameCoinsRef.current >= READER_GAME_COIN_TOTAL ? 0 : Math.max(0, g.ready - 1), idx: g.idx + 1 };
+    const next = { pts: g.pts, ready: gameCoinsRef.current >= READER_GAME_COIN_TOTAL ? 0 : Math.max(0, g.ready - 1), idx: pickReaderGameIdx(g.idx == null ? -1 : g.idx % QUIZ_BREAK_GAMES.length) };
     writeGameStore(next);
     setGamesReady(next.ready);
     setPlayingGame(false);
@@ -3617,10 +3625,10 @@ useEffect(() => {
           <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[10040] bg-purple-600 text-white font-extrabold text-sm sm:text-base rounded-full px-4 py-2 shadow-xl pointer-events-none">🎮 You earned {READER_GAME_EVERY} points! A game is ready!</div>
       )}
       {gamesReady > 0 && !playingGame && studentName && !isTeacherMode && (
-          <button onClick={() => setPlayingGame(true)} className="fixed left-3 bottom-20 z-[10040] bg-purple-600 hover:bg-purple-700 text-white font-extrabold rounded-full shadow-xl px-4 py-3 flex items-center gap-2 animate-bounce" aria-label="Play a game">🎮 Play: {quizBreakNameAt(readGameStore().idx)}{gamesReady > 1 ? ` (${gamesReady})` : ''}</button>
+          <button onClick={() => setPlayingGame(true)} className="fixed left-3 bottom-20 z-[10040] bg-purple-600 hover:bg-purple-700 text-white font-extrabold rounded-full shadow-xl px-4 py-3 flex items-center gap-2 animate-bounce" aria-label="Play a game">🎮 Play: {quizBreakNameAt(readGameStore().idx ?? 0)}{gamesReady > 1 ? ` (${gamesReady})` : ''}</button>
       )}
       {playingGame && (() => {
-          const Game = QUIZ_BREAK_GAMES[readGameStore().idx % QUIZ_BREAK_GAMES.length];
+          const Game = QUIZ_BREAK_GAMES[(readGameStore().idx ?? 0) % QUIZ_BREAK_GAMES.length];
           return <div className="fixed inset-0 z-[10060] bg-black"><Game coinsLeft={Math.max(0, READER_GAME_COIN_TOTAL - gameCoinsRef.current)} onDone={finishReaderGame} /></div>;
       })()}
 
