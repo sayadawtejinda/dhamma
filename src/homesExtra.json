@@ -65,6 +65,24 @@
       "name": "Island Pool House",
       "image": "images/0020.jpg",
       "cost": 12000
+    },
+    {
+      "id": "house-0021",
+      "name": "Ngapali Beach Bungalow",
+      "image": "images/0021.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0022",
+      "name": "Shan Hills Bamboo Lodge",
+      "image": "images/0022.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0023",
+      "name": "Irrawaddy River Houseboat",
+      "image": "images/0023.jpg",
+      "cost": 12000
     }
   ]
 }
