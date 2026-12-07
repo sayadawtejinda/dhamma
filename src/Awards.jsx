@@ -58,10 +58,13 @@ const METALS = {
 };
 
 // ---- who the winners are (one fetch each, kept for the whole visit) ----
-// Places 1-3, with ties: everyone with the same count shares the place (two tied for 3rd both get 3rd; two tied for 1st both get 1st,
-// and the next one is then 3rd). `rows` must already be sorted from highest to lowest.
-const withPlaces = (rows, countOf, make) => rows.map(r => ({ r, tier: 1 + rows.filter(o => countOf(o) > countOf(r)).length }))
-  .filter(x => x.tier <= 3).map(x => make(x.r, x.tier));
+// Places 1-3, with ties: everyone with the same count shares the place, and the next count down is the NEXT place
+// (68, 68, 64, 57, 57, 50 -> 1st, 1st, 2nd, 3rd, 3rd, no place). So two tied for 1st both get 1st and the next one is 2nd;
+// two tied for 3rd both get 3rd. `rows` must already be sorted from highest to lowest.
+const withPlaces = (rows, countOf, make) => {
+  const counts = [...new Set(rows.map(countOf))].sort((a, b) => b - a); // the different counts, highest first
+  return rows.map(r => ({ r, tier: 1 + counts.indexOf(countOf(r)) })).filter(x => x.tier <= 3).map(x => make(x.r, x.tier));
+};
 let topPromise = null;
 const loadTop = () => {
   if (!topPromise) {
@@ -396,18 +399,21 @@ export function AwardPlaque({ award, compact = false }) {
 export function HallOfExcellence({ renderName }) {
   const { trophy } = useTopThree();
   if (trophy.length === 0) return null;
-  const order = [trophy[1], trophy[0], trophy[2]].filter(Boolean);
+  // one column for each place (silver on the left, gold in the middle, bronze on the right); students tied on a place stand together
+  const columns = [2, 1, 3].map(t => ({ tier: t, students: trophy.filter(s => s.tier === t) })).filter(c => c.students.length > 0);
   const heights = { 1: 'h-20', 2: 'h-14', 3: 'h-10' };
   return (
     <div className="mb-6 rounded-2xl p-4" style={{ background: 'linear-gradient(180deg,#fff8e1,#ffe9b0)', border: '2px solid #e0b43a' }}>
       <p className="text-center font-extrabold text-amber-800 mb-3">🏛️ Hall of Excellence</p>
       <div className="flex items-end justify-center gap-2 sm:gap-5">
-        {order.map(s => (
-          <div key={s.id} className="flex flex-col items-center w-24 sm:w-32">
-            <TrophyCup tier={s.tier} size={s.tier === 1 ? 84 : 64} />
-            <p className="text-xs font-bold text-gray-800 text-center break-words mt-1">{renderName ? renderName(s.name) : s.name}</p>
-            <p className="text-xs font-black text-amber-700">🏆 {s.count}</p>
-            <div className={`w-full ${heights[s.tier]} mt-1 rounded-t-lg flex items-start justify-center pt-1 text-white font-black text-lg`} style={{ background: `linear-gradient(180deg, ${METALS[AWARDS[s.tier - 1].metal].mid}, ${METALS[AWARDS[s.tier - 1].metal].dark})` }}>{s.tier}</div>
+        {columns.map(c => (
+          <div key={c.tier} className="flex flex-col items-center w-24 sm:w-32">
+            <TrophyCup tier={c.tier} size={c.tier === 1 ? 84 : 64} />
+            {c.students.map(s => (
+              <p key={s.id || s.name} className="text-xs font-bold text-gray-800 text-center break-words mt-1">{renderName ? renderName(s.name) : s.name}</p>
+            ))}
+            <p className="text-xs font-black text-amber-700">🏆 {c.students[0].count}</p>
+            <div className={`w-full ${heights[c.tier]} mt-1 rounded-t-lg flex items-start justify-center pt-1 text-white font-black text-lg`} style={{ background: `linear-gradient(180deg, ${METALS[AWARDS[c.tier - 1].metal].mid}, ${METALS[AWARDS[c.tier - 1].metal].dark})` }}>{c.tier}</div>
           </div>
         ))}
       </div>

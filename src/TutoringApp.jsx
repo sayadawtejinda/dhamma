@@ -1011,6 +1011,9 @@ const makeVisitorProfile = () => ({
 // snapshot.mjs) -- used by both YearAttendanceBoard and TrophyBoard so
 // opening one and then the other doesn't fetch the file twice.
 let weeklySnapshotCache = null; // Promise<{generatedAt, attendanceRankedList, trophyList}>
+// The place of one row in a ranked list, with ties: the same count = the same place, and the next count down is the next place
+// (68, 68, 64, 57, 57 -> 1, 1, 2, 3, 3). The same rule as the honours in Awards.jsx.
+const densePlace = (list, countOf, item) => 1 + new Set(list.map(countOf).filter(c => c > countOf(item))).size;
 function fetchWeeklySnapshot() {
   if (!weeklySnapshotCache) {
     weeklySnapshotCache = fetch(`${import.meta.env.BASE_URL}weeklySnapshot.json?v=${Date.now()}`)
@@ -11524,7 +11527,9 @@ function YearAttendanceBoard({ role, targetStudentUid }) {
         ) : visibleList.length === 0 ? (
           <p className="text-gray-500">No attendance data yet this year.</p>
         ) : (
-          visibleList.map((entry, idx) => {
+          visibleList.map((entry) => {
+            // the same number of classes attended = the same place (1, 2, 3, 3, 4 ...): everyone who is tied keeps that place
+            const place = densePlace(visibleList, e => e.attended, entry);
             const isMine = targetStudentUid && !entry.isOffline && entry.id === targetStudentUid;
             // the student's own row shows their numbers up to this minute (the same as the bar on their Home page), never fewer than the weekly file
             const live = isMine && window.__dhammaLiveAttendance && window.__dhammaLiveAttendance.uid === entry.id ? window.__dhammaLiveAttendance : null;
@@ -11532,7 +11537,7 @@ function YearAttendanceBoard({ role, targetStudentUid }) {
             return (
             <div key={entry.id} ref={isMine ? myRowRef : null} className={`bg-white p-4 rounded-xl shadow-md flex items-center justify-between border ${isMine ? 'border-indigo-500 ring-2 ring-indigo-500' : 'border-gray-100'}`}>
               <div className="flex items-center">
-                <span className="text-xl font-bold text-indigo-400 w-8">{idx + 1}</span>
+                <span className="text-xl font-bold text-indigo-400 w-8">{place}</span>
                 <div className="w-3 h-3 rounded-full mx-3 flex-shrink-0" style={{ backgroundColor: stringToColor(entry.name) }}></div>
                 <div>
                   <p className="font-semibold text-gray-900"><PeekName name={entry.name} /> {isMine && <span className="ml-2 text-xs font-bold text-indigo-600">(You)</span>} {entry.isOffline && <span className="ml-2 text-xs bg-gray-200 text-gray-700 px-2 py-0.5 rounded-full">Offline</span>}</p>
@@ -11658,7 +11663,8 @@ function TrophyBoard({ role, targetStudentUid, studentProfile }) {
         ) : rankedList.length === 0 ? (
           <p className="text-gray-500">No trophies awarded yet.</p>
         ) : (
-          rankedList.map((student, idx) => {
+          rankedList.map((student) => {
+            const place = densePlace(rankedList, s => s.trophyCount || 0, student); // tied trophies = the same place
             const isSelf = role === 'student' && student.id === targetStudentUid;
             const heartsFromCounts = student.heartsFromCounts || {};
             const giverKeys = [...new Set(Object.keys(heartsFromCounts).map(k => k.replace(/_name$|_count$/, '')))];
@@ -11672,7 +11678,7 @@ function TrophyBoard({ role, targetStudentUid, studentProfile }) {
               <div key={student.id} ref={isSelf ? myRowRef : null} className={`bg-white p-4 rounded-xl shadow-md border ${isSelf ? 'border-indigo-500 ring-2 ring-indigo-500' : 'border-gray-100'}`}>
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="text-xl font-bold text-yellow-400 w-8 flex-shrink-0">{idx + 1}</span>
+                    <span className="text-xl font-bold text-yellow-400 w-8 flex-shrink-0">{place}</span>
                     <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: stringToColor(student.name) }}></div>
                     <p className="font-semibold text-gray-900 truncate">
                       <PeekName name={student.name} /> {isSelf && <span className="ml-1 text-xs font-bold text-indigo-600">(You)</span>}
