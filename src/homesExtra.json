@@ -107,6 +107,30 @@
       "name": "Kyoto Garden Machiya",
       "image": "images/0027.jpg",
       "cost": 12000
+    },
+    {
+      "id": "house-0028",
+      "name": "Thai Lanna Teak House",
+      "image": "images/0028.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0029",
+      "name": "Bali Rice Terrace Villa",
+      "image": "images/0029.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0030",
+      "name": "Japanese Mountain Onsen House",
+      "image": "images/0030.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0031",
+      "name": "Kyoto Garden Machiya",
+      "image": "images/0031.jpg",
+      "cost": 12000
     }
   ]
 }
