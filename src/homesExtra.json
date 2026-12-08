@@ -83,6 +83,30 @@
       "name": "Irrawaddy River Houseboat",
       "image": "images/0023.jpg",
       "cost": 12000
+    },
+    {
+      "id": "house-0024",
+      "name": "Thai Lanna Teak House",
+      "image": "images/0024.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0025",
+      "name": "Bali Rice Terrace Villa",
+      "image": "images/0025.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0026",
+      "name": "Japanese Mountain Onsen House",
+      "image": "images/0026.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0027",
+      "name": "Kyoto Garden Machiya",
+      "image": "images/0027.jpg",
+      "cost": 12000
     }
   ]
 }
