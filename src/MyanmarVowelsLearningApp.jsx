@@ -627,7 +627,7 @@ export default function MyanmarVowelsLearningApp({ entryRequest, onExit, hideOwn
   const [myCoinBalance, setMyCoinBalance] = useState(0);
 
   // A rest game for every 5 steps the climber goes up (the steps are counted on this device only -- localStorage, no Firebase;
-  // a ready game waits behind the 🎮 button, at most 3 saved up; the games rotate through the whole list). The games pay 2-3 coins
+  // a ready game waits behind the 🎮 button, at most 3 saved up; the games are picked at random, never the same one twice in a row). The games pay 2-3 coins
   // each into this student's coin balance, MVL_GAME_COIN_TOTAL coins in all (kept on the roster doc as gameCoins), then they stop.
   const MVL_GAME_EVERY = 5;
   const MVL_GAME_COIN_TOTAL = 100;
@@ -637,15 +637,23 @@ export default function MyanmarVowelsLearningApp({ entryRequest, onExit, hideOwn
   const [gameBanner, setGameBanner] = useState(false);
   const [playingGame, setPlayingGame] = useState(false);
   const gameStoreKey = `mvlGame:${studentUid || (studentName || '').trim()}`;
-  const readGameStore = () => { try { const j = JSON.parse(localStorage.getItem(gameStoreKey) || '{}'); return { pts: +j.pts || 0, ready: +j.ready || 0, idx: +j.idx || 0 }; } catch (e) { return { pts: 0, ready: 0, idx: 0 }; } };
+  const readGameStore = () => { try { const j = JSON.parse(localStorage.getItem(gameStoreKey) || '{}'); return { pts: +j.pts || 0, ready: +j.ready || 0, idx: (j.idx === undefined || j.idx === null) ? null : (+j.idx || 0) }; } catch (e) { return { pts: 0, ready: 0, idx: null }; } };
   const writeGameStore = (g) => { try { localStorage.setItem(gameStoreKey, JSON.stringify(g)); } catch (e) { /* optional */ } };
+  // idx in the store is the game that comes NEXT (the button names it, and it is the one that opens). It is picked at random,
+  // never the same as `avoid` (the game just played), and kept in the store so a refresh does not change it.
+  const pickMvlGameIdx = (avoid) => {
+    const n = QUIZ_BREAK_GAMES.length;
+    let i = Math.floor(Math.random() * n);
+    if (n > 1 && i === avoid) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    return i;
+  };
   useEffect(() => { setGamesReady(studentName ? readGameStore().ready : 0); }, [studentName]); // eslint-disable-line react-hooks/exhaustive-deps
   trackStepRef.current = () => {
     if (!studentName || gameCoinsRef.current >= MVL_GAME_COIN_TOTAL) return;
     const g = readGameStore();
     const pts = g.pts + 1;
     const earned = Math.floor(pts / MVL_GAME_EVERY);
-    const next = { pts: pts % MVL_GAME_EVERY, ready: Math.min(3, g.ready + earned), idx: g.idx };
+    const next = { pts: pts % MVL_GAME_EVERY, ready: Math.min(3, g.ready + earned), idx: g.idx == null ? pickMvlGameIdx(-1) : g.idx };
     writeGameStore(next);
     if (next.ready !== g.ready) {
       setGamesReady(next.ready);
@@ -655,7 +663,7 @@ export default function MyanmarVowelsLearningApp({ entryRequest, onExit, hideOwn
   const finishMvlGame = (coins) => {
     if (coins > 0) { gameCoinsRef.current += coins; window.__mvlApp?.awardGameCoins?.(coins); }
     const g = readGameStore();
-    const next = { pts: g.pts, ready: gameCoinsRef.current >= MVL_GAME_COIN_TOTAL ? 0 : Math.max(0, g.ready - 1), idx: g.idx + 1 };
+    const next = { pts: g.pts, ready: gameCoinsRef.current >= MVL_GAME_COIN_TOTAL ? 0 : Math.max(0, g.ready - 1), idx: pickMvlGameIdx(g.idx == null ? -1 : g.idx % QUIZ_BREAK_GAMES.length) };
     writeGameStore(next);
     setGamesReady(next.ready);
     setPlayingGame(false);
@@ -1883,10 +1891,10 @@ export default function MyanmarVowelsLearningApp({ entryRequest, onExit, hideOwn
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[10040] bg-purple-600 text-white font-extrabold text-sm sm:text-base rounded-full px-4 py-2 shadow-xl pointer-events-none">🎮 The climber went up {MVL_GAME_EVERY} steps! A game is ready!</div>
       )}
       {gamesReady > 0 && !playingGame && studentName && (
-        <button onClick={() => setPlayingGame(true)} className="fixed left-3 bottom-20 z-[10040] bg-purple-600 hover:bg-purple-700 text-white font-extrabold rounded-full shadow-xl px-4 py-3 flex items-center gap-2 animate-bounce" aria-label="Play a game">🎮 Play: {quizBreakNameAt(readGameStore().idx)}{gamesReady > 1 ? ` (${gamesReady})` : ''}</button>
+        <button onClick={() => setPlayingGame(true)} className="fixed left-3 bottom-20 z-[10040] bg-purple-600 hover:bg-purple-700 text-white font-extrabold rounded-full shadow-xl px-4 py-3 flex items-center gap-2 animate-bounce" aria-label="Play a game">🎮 Play: {quizBreakNameAt(readGameStore().idx ?? 0)}{gamesReady > 1 ? ` (${gamesReady})` : ''}</button>
       )}
       {playingGame && (() => {
-        const Game = QUIZ_BREAK_GAMES[readGameStore().idx % QUIZ_BREAK_GAMES.length];
+        const Game = QUIZ_BREAK_GAMES[(readGameStore().idx ?? 0) % QUIZ_BREAK_GAMES.length];
         return <div className="fixed inset-0 z-[10060] bg-black"><Game coinsLeft={Math.max(0, MVL_GAME_COIN_TOTAL - gameCoinsRef.current)} onDone={finishMvlGame} /></div>;
       })()}
       {!hideOwnOnlineBadge && (
