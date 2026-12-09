@@ -8,7 +8,7 @@ import { auth, db } from './firebase';
 import { presenceIntervalMs, listenLiveOrOnce } from './presenceDay';
 import { rosterDocRefByUid, migrateNameKeyedRosterDoc } from './studentRosterIdentity';
 import coinDropSound from '../audio/coin-drop.mp3';
-import { QUIZ_BREAK_GAMES, quizBreakNameAt } from './quizBreakGames';
+import { QUIZ_BREAK_GAMES, quizBreakNameAt, gameDayKey, gameCycleExpired, gameCycleFromDoc } from './quizBreakGames';
 
 const MYANMAR_READER_APP_ID = 'myanmar-reader-app';
 
@@ -856,8 +856,9 @@ export default function MyanmarReaderApp({ entryRequest, onExit, isActive }) {
   // no Firebase), a ready game waits behind the 🎮 button (at most 3 saved up), and the games are picked at random (never the same one twice in a row).
   // The games pay into this student's Reader wallet, 100 coins in all (READER_GAME_COIN_TOTAL), and then stop.
   const READER_GAME_EVERY = 300;
-  const READER_GAME_COIN_TOTAL = 100; // game coins in all, for ever, per student (kept on the roster doc as gameCoins), whatever else is earned
+  const READER_GAME_COIN_TOTAL = 100; // game coins in one cycle, per student (kept on the roster doc as gameCoins), whatever else is earned. When all 100 are earned the games stop for that day; the next day a new cycle starts from 0 (see gameCycleFromDoc in quizBreakGames.jsx)
   const gameCoinsRef = useRef(0);
+  const gameFullDayRef = useRef(''); // the day this student's cycle was completed ('' while it is not full)
   const [gamesReady, setGamesReady] = useState(0);
   const [gameBanner, setGameBanner] = useState(false);
   const [playingGame, setPlayingGame] = useState(false);
@@ -874,7 +875,12 @@ export default function MyanmarReaderApp({ entryRequest, onExit, isActive }) {
   };
   useEffect(() => { setGamesReady(studentName ? readGameStore().ready : 0); }, [studentName]); // eslint-disable-line react-hooks/exhaustive-deps
   const trackGamePoints = (amount) => {
-    if (!studentName || isTeacherMode || gameCoinsRef.current >= READER_GAME_COIN_TOTAL) return; // all 100 game coins given: no more games
+    if (!studentName || isTeacherMode) return;
+    if (gameCoinsRef.current >= READER_GAME_COIN_TOTAL && gameCycleExpired(gameFullDayRef.current)) { // a new day after a full cycle: start again from 0
+      gameCoinsRef.current = 0; gameFullDayRef.current = '';
+      setDoc(readerRosterDocRef(studentName), { gameCoins: 0, gameCoinsFullDay: '' }, { merge: true }).catch(() => {});
+    }
+    if (gameCoinsRef.current >= READER_GAME_COIN_TOTAL) return; // all 100 game coins of this cycle given: no more games until tomorrow
     const g = readGameStore();
     const pts = g.pts + amount;
     const earned = Math.floor(pts / READER_GAME_EVERY);
@@ -888,8 +894,10 @@ export default function MyanmarReaderApp({ entryRequest, onExit, isActive }) {
   const finishReaderGame = (coins) => {
     if (coins > 0 && studentName && userId) {
       gameCoinsRef.current += coins;
+      const cycleFull = gameCoinsRef.current >= READER_GAME_COIN_TOTAL;
+      if (cycleFull) gameFullDayRef.current = gameDayKey();
       setCoinBalance(b => b + coins);
-      setDoc(readerRosterDocRef(studentName), { coinBalance: increment(coins), gameCoins: increment(coins) }, { merge: true }).catch(() => {});
+      setDoc(readerRosterDocRef(studentName), { coinBalance: increment(coins), gameCoins: increment(coins), ...(cycleFull ? { gameCoinsFullDay: gameFullDayRef.current } : {}) }, { merge: true }).catch(() => {});
     }
     const g = readGameStore();
     const next = { pts: g.pts, ready: gameCoinsRef.current >= READER_GAME_COIN_TOTAL ? 0 : Math.max(0, g.ready - 1), idx: pickReaderGameIdx(g.idx == null ? -1 : g.idx % QUIZ_BREAK_GAMES.length) };
@@ -1163,7 +1171,10 @@ export default function MyanmarReaderApp({ entryRequest, onExit, isActive }) {
           setLastActivePosition({ chapterNum: dt.lastChapterNum, sheetName: dt.lastSheetName, index: dt.lastIndex });
         }
         setCoinBalance(dt.coinBalance || 0);
-        gameCoinsRef.current = dt.gameCoins || 0;
+        const gameCycle = gameCycleFromDoc(dt, READER_GAME_COIN_TOTAL);
+        gameCoinsRef.current = gameCycle.coins;
+        gameFullDayRef.current = gameCycle.fullDay;
+        if (gameCycle.patch) setDoc(readerRosterDocRef(studentName), gameCycle.patch, { merge: true }).catch(() => {});
         // Today's re-reading total: keep the larger of what is saved and what
         // this screen has already counted, so a snapshot that lands a moment
         // behind a just-made award can't wind it back.

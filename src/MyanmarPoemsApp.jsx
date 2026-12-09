@@ -11,7 +11,7 @@ const TUTORING_STUDENTS_PATH = 'artifacts/dhamma-tutoring-app/public/data/studen
 const POEMS_PER_TROPHY = 2;
 import OnlineStatusWidget from './OnlineStatusWidget';
 import { spawnFlyingCoins, trackLastClickPoint } from './flyingCoins';
-import { QUIZ_BREAK_GAMES, quizBreakNameAt } from './quizBreakGames';
+import { QUIZ_BREAK_GAMES, quizBreakNameAt, gameDayKey, gameCycleExpired, gameCycleFromDoc } from './quizBreakGames';
 
 // ── Ported from the standalone "မြန်မာကဗျာ သင်ကြားရေး" (Myanmar Poems) HTML app ──
 // Same hybrid approach as the other ported apps in this project: the
@@ -276,8 +276,9 @@ export default function MyanmarPoemsApp({ entryRequest, onExit, hideOwnOnlineBad
   // 🎮 button (at most 3 saved up); the games are picked at random (never the same one twice in a row); the games pay 100 coins in all (POEM_GAME_COIN_TOTAL) into this
   // app's own coins (the vanilla code below does the paying, see 'mpoems-game-coins').
   const POEM_GAME_EVERY = 5;
-  const POEM_GAME_COIN_TOTAL = 100; // game coins in all, for ever, per student (kept on the roster doc as gameCoins), whatever else is earned
+  const POEM_GAME_COIN_TOTAL = 100; // game coins in one cycle, per student (kept on the roster doc as gameCoins), whatever else is earned. When all 100 are earned the games stop for that day; the next day a new cycle starts from 0 (see gameCycleFromDoc in quizBreakGames.jsx)
   const gameCoinsRef = useRef(0);
+  const gameFullDayRef = useRef(''); // the day this student's cycle was completed ('' while it is not full)
   const [gamesReady, setGamesReady] = useState(0);
   const [gameBanner, setGameBanner] = useState(false);
   const [playingGame, setPlayingGame] = useState(false);
@@ -296,7 +297,11 @@ export default function MyanmarPoemsApp({ entryRequest, onExit, hideOwnOnlineBad
     if (!studentName) return undefined;
     setGamesReady(readGame().ready);
     const onSung = () => {
-      if (gameCoinsRef.current >= POEM_GAME_COIN_TOTAL) return; // all 100 game coins given: no more games
+      if (gameCoinsRef.current >= POEM_GAME_COIN_TOTAL && gameCycleExpired(gameFullDayRef.current)) { // a new day after a full cycle: start again from 0
+        gameCoinsRef.current = 0; gameFullDayRef.current = '';
+        window.dispatchEvent(new CustomEvent('mpoems-game-cycle-reset'));
+      }
+      if (gameCoinsRef.current >= POEM_GAME_COIN_TOTAL) return; // all 100 game coins of this cycle given: no more games until tomorrow
       const g = readGame();
       const n = g.n + 1;
       const earned = n >= POEM_GAME_EVERY;
@@ -2145,7 +2150,10 @@ export default function MyanmarPoemsApp({ entryRequest, onExit, hideOwnOnlineBad
                     if (!completedPoemIds.includes(i)) completedPoemIds.push(i);
                 }
                 coinBalanceRef.current = data.coinBalance || 0;
-                gameCoinsRef.current = data.gameCoins || 0;
+                const gameCycle = gameCycleFromDoc(data, POEM_GAME_COIN_TOTAL);
+                gameCoinsRef.current = gameCycle.coins;
+                gameFullDayRef.current = gameCycle.fullDay;
+                if (gameCycle.patch) setDoc(progressRosterRef, gameCycle.patch, { merge: true }).catch(() => {});
                 setMyCoinBalance(coinBalanceRef.current);
                 const nextNewIndex = poemsData.findIndex((_, i) => !completedPoemIds.includes(i));
                 if (nextNewIndex >= 0) currentPoemIndex = nextNewIndex;
@@ -2595,15 +2603,20 @@ export default function MyanmarPoemsApp({ entryRequest, onExit, hideOwnOnlineBad
         const onGameCoins = (e) => {
           if (!(e.detail > 0)) return;
           awardCoins(e.detail);
-          if (progressRosterRef) setDoc(progressRosterRef, { gameCoins: increment(e.detail) }, { merge: true }).catch(() => {});
+          const cycleFull = gameCoinsRef.current >= POEM_GAME_COIN_TOTAL; // finishPoemGame has already added these coins
+          if (cycleFull) gameFullDayRef.current = gameDayKey();
+          if (progressRosterRef) setDoc(progressRosterRef, { gameCoins: increment(e.detail), ...(cycleFull ? { gameCoinsFullDay: gameFullDayRef.current } : {}) }, { merge: true }).catch(() => {});
         };
         window.addEventListener('mpoems-game-coins', onGameCoins);
+        const onGameCycleReset = () => { if (progressRosterRef) setDoc(progressRosterRef, { gameCoins: 0, gameCoinsFullDay: '' }, { merge: true }).catch(() => {}); };
+        window.addEventListener('mpoems-game-cycle-reset', onGameCycleReset);
 
     // Stop any playing poem audio -- otherwise it keeps going after this
     // component unmounts, since the Audio object isn't tied to React's
     // lifecycle.
     return () => {
       window.removeEventListener('mpoems-game-coins', onGameCoins);
+      window.removeEventListener('mpoems-game-cycle-reset', onGameCycleReset);
       clickTracker.stop();
       if (currentAudio) {
         currentAudio.pause();

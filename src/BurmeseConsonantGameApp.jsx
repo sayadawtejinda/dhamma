@@ -5,7 +5,7 @@ import { presenceIntervalMs } from './presenceDay';
 import { rosterDocRefByUid, migrateNameKeyedRosterDoc } from './studentRosterIdentity';
 import OnlineStatusWidget from './OnlineStatusWidget';
 import { spawnFlyingCoins, trackLastClickPoint } from './flyingCoins';
-import { QUIZ_BREAK_GAMES, quizBreakNameAt } from './quizBreakGames';
+import { QUIZ_BREAK_GAMES, quizBreakNameAt, gameDayKey, gameCycleExpired, gameCycleFromDoc } from './quizBreakGames';
 
 // Live "who's online" roster — same simple heartbeat pattern as
 // MyanmarReaderApp.jsx's READER_ROSTER_PATH (30s ping, 5-minute online
@@ -535,6 +535,7 @@ export default function BurmeseConsonantGameApp({ entryRequest, onExit, hideOwnO
   const BCG_GAME_EVERY = 5;
   const BCG_GAME_COIN_TOTAL = 100;
   const gameCoinsRef = useRef(0);
+  const gameFullDayRef = useRef(''); // the day this student's cycle of BCG_GAME_COIN_TOTAL game coins was completed ('' while it is not full); the next day a new cycle starts from 0
   const trackStepRef = useRef(null);
   const [gamesReady, setGamesReady] = useState(0);
   const [gameBanner, setGameBanner] = useState(false);
@@ -552,7 +553,12 @@ export default function BurmeseConsonantGameApp({ entryRequest, onExit, hideOwnO
   };
   useEffect(() => { setGamesReady(studentName ? readGameStore().ready : 0); }, [studentName]); // eslint-disable-line react-hooks/exhaustive-deps
   trackStepRef.current = () => {
-    if (!studentName || gameCoinsRef.current >= BCG_GAME_COIN_TOTAL) return;
+    if (!studentName) return;
+    if (gameCoinsRef.current >= BCG_GAME_COIN_TOTAL && gameCycleExpired(gameFullDayRef.current)) { // a new day after a full cycle: start again from 0
+      gameCoinsRef.current = 0; gameFullDayRef.current = '';
+      window.__bcgApp?.resetGameCycle?.();
+    }
+    if (gameCoinsRef.current >= BCG_GAME_COIN_TOTAL) return; // all game coins of this cycle given: no more games until tomorrow
     const g = readGameStore();
     const pts = g.pts + 1;
     const earned = Math.floor(pts / BCG_GAME_EVERY);
@@ -863,7 +869,14 @@ export default function BurmeseConsonantGameApp({ entryRequest, onExit, hideOwnO
             if (!progressRosterRef || !(c > 0)) return;
             coinBalanceRef.current += c;
             setMyCoinBalance(coinBalanceRef.current);
-            setDoc(progressRosterRef, { coinBalance: coinBalanceRef.current, gameCoins: increment(c) }, { merge: true }).catch(() => {});
+            const cycleFull = gameCoinsRef.current >= BCG_GAME_COIN_TOTAL; // the caller has already added these coins
+            if (cycleFull) gameFullDayRef.current = gameDayKey();
+            setDoc(progressRosterRef, { coinBalance: coinBalanceRef.current, gameCoins: increment(c), ...(cycleFull ? { gameCoinsFullDay: gameFullDayRef.current } : {}) }, { merge: true }).catch(() => {});
+        }
+        // A new day after a full cycle of game coins: the games start again from 0.
+        function resetGameCycle() {
+            if (!progressRosterRef) return;
+            setDoc(progressRosterRef, { gameCoins: 0, gameCoinsFullDay: '' }, { merge: true }).catch(() => {});
         }
         // One step up for the spider = one point towards the next rest game.
         function gameStep() { if (trackStepRef.current) trackStepRef.current(); }
@@ -957,7 +970,10 @@ export default function BurmeseConsonantGameApp({ entryRequest, onExit, hideOwnO
                     const data = snap.exists() ? snap.data() : {};
                     completedGameIds = new Set(Array.isArray(data.completedGames) ? data.completedGames : []);
                     coinBalanceRef.current = data.coinBalance || 0;
-                    gameCoinsRef.current = data.gameCoins || 0;
+                    const gameCycle = gameCycleFromDoc(data, BCG_GAME_COIN_TOTAL);
+                    gameCoinsRef.current = gameCycle.coins;
+                    gameFullDayRef.current = gameCycle.fullDay;
+                    if (gameCycle.patch) setDoc(progressRosterRef, gameCycle.patch, { merge: true }).catch(() => {});
                     setMyCoinBalance(coinBalanceRef.current);
                     // Resume Picture Game at the right stage instead of restarting at Level 1.
                     if (completedGameIds.has('picture-2')) imageGameStage = 'middle';
@@ -1734,7 +1750,7 @@ export default function BurmeseConsonantGameApp({ entryRequest, onExit, hideOwnO
         // window.__cpApp for the same pattern).
         window.__bcgApp = {
           toggleSoundSet, togglePickGame, toggleClickGame, toggleImageGame, toggleTypingGame,
-          depositCoinsToShrineRoom, awardGameCoins,
+          depositCoinsToShrineRoom, awardGameCoins, resetGameCycle,
         };
 
     // Stop any repeating audio (audioTimer replays a question's sound every

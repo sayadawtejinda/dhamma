@@ -4184,3 +4184,29 @@ export const QuizBreakGame = ({ lessonId, gameIndex, ...rest }) => {
   const Game = QUIZ_BREAK_GAMES[idx];
   return <Game {...rest} />;
 };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// THE GAME-COIN CYCLE (used by the apps that pay coins for the break games)
+// A student can earn `total` (100) game coins in one cycle. When the last coin is earned the games stop for the rest of that day,
+// and the next day a NEW cycle starts from 0, so the games come back. The day a cycle was completed is kept on the roster doc
+// as gameCoinsFullDay ('YYYY-MM-DD', the student's own local day).
+// ---------------------------------------------------------------------------------------------------------------------
+export const gameDayKey = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+// true when a cycle that was completed on `fullDay` is over (a later day has come)
+export const gameCycleExpired = (fullDay) => !!fullDay && fullDay < gameDayKey();
+// Reads the cycle from a roster doc. Returns { coins, fullDay, patch }: the game coins of the current cycle, the day it was completed
+// (or ''), and what has to be written back to the doc (or null). A doc that is already full but has no day yet (it was filled before
+// this rule existed) is stamped with today, so its new cycle starts tomorrow.
+export const gameCycleFromDoc = (data, total) => {
+  const coins = (data && data.gameCoins) || 0;
+  const fullDay = (data && data.gameCoinsFullDay) || '';
+  if (coins >= total) {
+    if (!fullDay) return { coins, fullDay: gameDayKey(), patch: { gameCoinsFullDay: gameDayKey() } };
+    if (gameCycleExpired(fullDay)) return { coins: 0, fullDay: '', patch: { gameCoins: 0, gameCoinsFullDay: '' } };
+    return { coins, fullDay, patch: null };
+  }
+  return { coins, fullDay: '', patch: null };
+};

@@ -5,7 +5,7 @@ import { presenceIntervalMs } from './presenceDay';
 import { rosterDocRefByUid, migrateNameKeyedRosterDoc } from './studentRosterIdentity';
 import OnlineStatusWidget from './OnlineStatusWidget';
 import { spawnFlyingCoins, trackLastClickPoint } from './flyingCoins';
-import { QUIZ_BREAK_GAMES, quizBreakNameAt } from './quizBreakGames';
+import { QUIZ_BREAK_GAMES, quizBreakNameAt, gameDayKey, gameCycleExpired, gameCycleFromDoc } from './quizBreakGames';
 
 // ── Ported from the standalone "Myanmar Vowels Learning" HTML app ──
 // Same hybrid approach as ConsonantPracticeApp/BurmeseConsonantGameApp/
@@ -632,6 +632,7 @@ export default function MyanmarVowelsLearningApp({ entryRequest, onExit, hideOwn
   const MVL_GAME_EVERY = 5;
   const MVL_GAME_COIN_TOTAL = 100;
   const gameCoinsRef = useRef(0);
+  const gameFullDayRef = useRef(''); // the day this student's cycle of MVL_GAME_COIN_TOTAL game coins was completed ('' while it is not full); the next day a new cycle starts from 0
   const trackStepRef = useRef(null);
   const [gamesReady, setGamesReady] = useState(0);
   const [gameBanner, setGameBanner] = useState(false);
@@ -649,7 +650,12 @@ export default function MyanmarVowelsLearningApp({ entryRequest, onExit, hideOwn
   };
   useEffect(() => { setGamesReady(studentName ? readGameStore().ready : 0); }, [studentName]); // eslint-disable-line react-hooks/exhaustive-deps
   trackStepRef.current = () => {
-    if (!studentName || gameCoinsRef.current >= MVL_GAME_COIN_TOTAL) return;
+    if (!studentName) return;
+    if (gameCoinsRef.current >= MVL_GAME_COIN_TOTAL && gameCycleExpired(gameFullDayRef.current)) { // a new day after a full cycle: start again from 0
+      gameCoinsRef.current = 0; gameFullDayRef.current = '';
+      window.__mvlApp?.resetGameCycle?.();
+    }
+    if (gameCoinsRef.current >= MVL_GAME_COIN_TOTAL) return; // all game coins of this cycle given: no more games until tomorrow
     const g = readGameStore();
     const pts = g.pts + 1;
     const earned = Math.floor(pts / MVL_GAME_EVERY);
@@ -849,7 +855,14 @@ export default function MyanmarVowelsLearningApp({ entryRequest, onExit, hideOwn
             if (!progressRosterRef || !(c > 0)) return;
             coinBalanceRef.current += c;
             setMyCoinBalance(coinBalanceRef.current);
-            setDoc(progressRosterRef, { coinBalance: coinBalanceRef.current, gameCoins: increment(c) }, { merge: true }).catch(() => {});
+            const cycleFull = gameCoinsRef.current >= MVL_GAME_COIN_TOTAL; // the caller has already added these coins
+            if (cycleFull) gameFullDayRef.current = gameDayKey();
+            setDoc(progressRosterRef, { coinBalance: coinBalanceRef.current, gameCoins: increment(c), ...(cycleFull ? { gameCoinsFullDay: gameFullDayRef.current } : {}) }, { merge: true }).catch(() => {});
+        }
+        // A new day after a full cycle of game coins: the games start again from 0.
+        function resetGameCycle() {
+            if (!progressRosterRef) return;
+            setDoc(progressRosterRef, { gameCoins: 0, gameCoinsFullDay: '' }, { merge: true }).catch(() => {});
         }
         function awardCoins(delta) {
             if (!progressRosterRef) return;
@@ -918,7 +931,10 @@ export default function MyanmarVowelsLearningApp({ entryRequest, onExit, hideOwn
                     // merge with anything won since opening, never replace it
                     completedGameIds = new Set([...(Array.isArray(data.completedGames) ? data.completedGames : []), ...completedGameIds]);
                     coinBalanceRef.current = data.coinBalance || 0;
-                    gameCoinsRef.current = data.gameCoins || 0;
+                    const gameCycle = gameCycleFromDoc(data, MVL_GAME_COIN_TOTAL);
+                    gameCoinsRef.current = gameCycle.coins;
+                    gameFullDayRef.current = gameCycle.fullDay;
+                    if (gameCycle.patch) setDoc(progressRosterRef, gameCycle.patch, { merge: true }).catch(() => {});
                     setMyCoinBalance(coinBalanceRef.current);
                     updateModeButtonLockUI();
                     try { if (gameMenuModal && !gameMenuModal.classList.contains('hidden')) openGameMenu(); } catch (e) { /* menu not ready */ }
@@ -1864,7 +1880,7 @@ export default function MyanmarVowelsLearningApp({ entryRequest, onExit, hideOwn
           stopGame, closeConsonantModal, closeGameMenu, switchMode,
           openConsonantModal, readAloud, openGameMenu, replayCurrentSound, cycleRepeatInterval,
           handleVowelClick, startGameSession,
-          depositCoinsToShrineRoom, awardGameCoins,
+          depositCoinsToShrineRoom, awardGameCoins, resetGameCycle,
         };
 
         runMasterInit();
