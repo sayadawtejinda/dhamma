@@ -24,6 +24,7 @@ const isPic = (f) => /\.(jpe?g|png|webp)$/i.test(f);
 const numbered = (f) => /^\d{4}\.(jpe?g|png|webp)$/i.test(f);
 const generic = (f) => /^(Gemini_Generated_Image|image|img|download|IMG_|Screenshot|ChatGPT)/i.test(f);
 
+if (!dry) execFileSync('git', ['pull', '--rebase', '--autostash', 'origin', 'main'], { cwd: ROOT, stdio: 'inherit' });
 const data = JSON.parse(readFileSync(JSON_PATH, 'utf8'));
 const listNames = readFileSync(NAMES_PATH, 'utf8').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
 const usedNames = new Set(data.homes.map(h => h.name.toLowerCase()));
