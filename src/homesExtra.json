@@ -110,62 +110,20 @@
     },
     {
       "id": "house-0028",
-      "name": "Thai Lanna Teak House",
-      "image": "images/0028.jpg",
-      "cost": 12000
-    },
-    {
-      "id": "house-0029",
-      "name": "Bali Rice Terrace Villa",
-      "image": "images/0029.jpg",
-      "cost": 12000
-    },
-    {
-      "id": "house-0030",
-      "name": "Japanese Mountain Onsen House",
-      "image": "images/0030.jpg",
-      "cost": 12000
-    },
-    {
-      "id": "house-0031",
-      "name": "Kyoto Garden Machiya",
-      "image": "images/0031.jpg",
-      "cost": 12000
-    },
-    {
-      "id": "house-0032",
       "name": "Korean Hanok Courtyard",
       "image": "images/0032.jpg",
       "cost": 12000
     },
     {
-      "id": "house-0033",
+      "id": "house-0029",
       "name": "Ha Long Bay Stilt House",
       "image": "images/0033.jpg",
       "cost": 12000
     },
     {
-      "id": "house-0034",
+      "id": "house-0030",
       "name": "Himalayan Monastery Lodge",
       "image": "images/0034.jpg",
-      "cost": 12000
-    },
-    {
-      "id": "house-0035",
-      "name": "Korean Hanok Courtyard",
-      "image": "images/0035.jpg",
-      "cost": 12000
-    },
-    {
-      "id": "house-0036",
-      "name": "Ha Long Bay Stilt House",
-      "image": "images/0036.jpg",
-      "cost": 12000
-    },
-    {
-      "id": "house-0037",
-      "name": "Himalayan Monastery Lodge",
-      "image": "images/0037.jpg",
       "cost": 12000
     }
   ]
