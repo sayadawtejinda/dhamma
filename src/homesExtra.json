@@ -149,6 +149,24 @@
       "name": "Himalayan Monastery Lodge",
       "image": "images/0034.jpg",
       "cost": 12000
+    },
+    {
+      "id": "house-0035",
+      "name": "Korean Hanok Courtyard",
+      "image": "images/0035.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0036",
+      "name": "Ha Long Bay Stilt House",
+      "image": "images/0036.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0037",
+      "name": "Himalayan Monastery Lodge",
+      "image": "images/0037.jpg",
+      "cost": 12000
     }
   ]
 }
