@@ -125,6 +125,12 @@
       "name": "Himalayan Monastery Lodge",
       "image": "images/0030.jpg",
       "cost": 12000
+    },
+    {
+      "id": "house-0031",
+      "name": "Whale-body house",
+      "image": "images/0031.jpg",
+      "cost": 12000
     }
   ]
 }
