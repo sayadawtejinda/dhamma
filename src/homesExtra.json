@@ -131,6 +131,24 @@
       "name": "Kyoto Garden Machiya",
       "image": "images/0031.jpg",
       "cost": 12000
+    },
+    {
+      "id": "house-0032",
+      "name": "Korean Hanok Courtyard",
+      "image": "images/0032.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0033",
+      "name": "Ha Long Bay Stilt House",
+      "image": "images/0033.jpg",
+      "cost": 12000
+    },
+    {
+      "id": "house-0034",
+      "name": "Himalayan Monastery Lodge",
+      "image": "images/0034.jpg",
+      "cost": 12000
     }
   ]
 }
