@@ -1212,7 +1212,7 @@ function RohiniScene({ lit, onTap, glow }) {
   );
 }
 
-// The panel for sprinkling water on friends: who was active this week, from the same
+// The panel for sprinkling water on friends: every student in the roster file, from the same
 // static weekly file the other online pills use (no Firestore read).
 const SHRINE_ROSTER_FILE = `${SHRINE_ROSTER_PATH.replace(/\//g, '__')}.json`;
 function SplashPanel({ festival, studentName, isTeacherPreview, splashed, splashLeft, onSplash, onClose }) {
@@ -1224,10 +1224,8 @@ function SplashPanel({ festival, studentName, isTeacherPreview, splashed, splash
       .then(r => (r.ok ? r.json() : null))
       .then(j => {
         if (cancelled) return;
-        const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-        const ms = (v) => (typeof v === 'number' ? v : v?.seconds ? v.seconds * 1000 : 0);
         const list = (j?.docs || [])
-          .filter(d => (d.studentName || d.name) && (d.studentName || d.name) !== studentName && ms(d.lastSeen) > weekAgo)
+          .filter(d => (d.studentName || d.name) && (d.studentName || d.name) !== studentName)
           .map(d => d.studentName || d.name)
           .sort((a, b) => a.localeCompare(b));
         setFriends(Array.from(new Set(list)));
@@ -1296,7 +1294,8 @@ function SplashPanel({ festival, studentName, isTeacherPreview, splashed, splash
           )}
         </div>
         {friends === null && <p className="text-center text-sky-200 py-6">Loading friends…</p>}
-        {friends !== null && !q && friends.length === 0 && <p className="text-center text-sky-200 py-6">No friends were active this week yet.</p>}
+        {friends !== null && !q && friends.length === 0 && <p className="text-center text-sky-200 py-6">No friends found yet.</p>}
+        {friends !== null && !q && friends.length > 0 && randomPick.length === 0 && <p className="text-center text-emerald-300 font-bold py-4">You have given a gift to every friend on the list today! 🎁 Type a name above to see them.</p>}
         {friends !== null && !q && friends.length > 0 && (
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-bold text-sky-200">🎲 Friends you can give to</span>
