@@ -1235,37 +1235,75 @@ function SplashPanel({ festival, studentName, isTeacherPreview, splashed, splash
       .catch(() => { if (!cancelled) setFriends([]); });
     return () => { cancelled = true; };
   }, [studentName]);
-  const shown = (friends || []).filter(n => n.toLowerCase().includes(search.trim().toLowerCase()));
+  // Random friends: a fresh random pick each time the panel opens (or on Shuffle), so the same
+  // few names do not show every time. Friends already given today are left out of the pick.
+  const [shuffleKey, setShuffleKey] = useState(0);
+  const splashedRef = useRef(splashed);
+  splashedRef.current = splashed;
+  const randomPick = useMemo(() => {
+    const pool = (friends || []).filter(n => !splashedRef.current.has(n));
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, 8);
+  }, [friends, shuffleKey]);
+  // Dropdown: as soon as a letter is typed, show friends whose name (or any word of it) starts
+  // with it first, then names that only contain it.
+  const q = search.trim().toLowerCase();
+  const suggestions = useMemo(() => {
+    if (!q) return [];
+    const all = friends || [];
+    const starts = all.filter(n => n.toLowerCase().startsWith(q));
+    const wordStarts = all.filter(n => !n.toLowerCase().startsWith(q) && n.toLowerCase().split(/\s+/).some(w => w.startsWith(q)));
+    const contains = all.filter(n => !starts.includes(n) && !wordStarts.includes(n) && n.toLowerCase().includes(q));
+    return [...starts, ...wordStarts, ...contains].slice(0, 8);
+  }, [friends, q]);
+  const shown = q ? [] : randomPick;
+  const renderRow = (name) => {
+    const done = splashed.has(name);
+    return (
+      <div key={name} className={`flex items-center justify-between rounded-xl px-3 py-2 border ${done ? 'bg-emerald-500/10 border-emerald-400/50' : 'bg-white/5 border-white/15'}`}>
+        <span className="font-bold truncate mr-2">{name}</span>
+        {done ? (
+          <span className="text-xs font-bold text-white bg-emerald-600 rounded-full px-2 py-1 whitespace-nowrap">{festival.lamps.rowDone}</span>
+        ) : (
+          <button
+            onClick={(e) => onSplash(name, e)}
+            disabled={splashLeft <= 0}
+            className="text-sm font-black text-sky-950 bg-sky-300 hover:bg-sky-200 rounded-full px-3 py-1 whitespace-nowrap disabled:opacity-40"
+          >
+            {festival.lamps.rowButton}
+          </button>
+        )}
+      </div>
+    );
+  };
   return (
     <div className="fixed inset-0 z-[9970] bg-black/60 flex items-end sm:items-center justify-center" onClick={onClose}>
       <div className="w-full max-w-md bg-sky-950 border border-sky-300/50 rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto text-white" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-lg font-black text-sky-200 text-center">{festival.lamps.panelTitle}</h2>
         <p className="text-xs text-sky-200 text-center mb-1">{festival.lamps.panelIntro}</p>
         <p className="text-sm font-bold text-amber-300 text-center mb-3">{festival.lamps.perDay - splashLeft} / {festival.lamps.perDay} today · 🪙 {festival.lamps.coins} each</p>
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a friend..." className="w-full mb-3 px-3 py-2 rounded-xl text-sky-950 font-semibold" />
-        {friends === null && <p className="text-center text-sky-200 py-6">Loading friends…</p>}
-        {friends !== null && shown.length === 0 && <p className="text-center text-sky-200 py-6">{friends.length === 0 ? 'No friends were active this week yet.' : 'Nobody with that name.'}</p>}
-        <div className="space-y-2">
-          {shown.map(name => {
-            const done = splashed.has(name);
-            return (
-              <div key={name} className={`flex items-center justify-between rounded-xl px-3 py-2 border ${done ? 'bg-emerald-500/10 border-emerald-400/50' : 'bg-white/5 border-white/15'}`}>
-                <span className="font-bold truncate mr-2">{name}</span>
-                {done ? (
-                  <span className="text-xs font-bold text-white bg-emerald-600 rounded-full px-2 py-1 whitespace-nowrap">{festival.lamps.rowDone}</span>
-                ) : (
-                  <button
-                    onClick={(e) => onSplash(name, e)}
-                    disabled={splashLeft <= 0}
-                    className="text-sm font-black text-sky-950 bg-sky-300 hover:bg-sky-200 rounded-full px-3 py-1 whitespace-nowrap disabled:opacity-40"
-                  >
-                    {festival.lamps.rowButton}
-                  </button>
-                )}
-              </div>
-            );
-          })}
+        <div className="relative mb-3">
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Type a name to find a friend..." autoComplete="off" className="w-full px-3 py-2 rounded-xl text-sky-950 font-semibold" />
+          {q && friends !== null && (
+            <div className="absolute left-0 right-0 top-full mt-1 z-10 rounded-xl bg-sky-900 border border-sky-300/50 shadow-xl p-2 space-y-2 max-h-72 overflow-y-auto">
+              {suggestions.length === 0
+                ? <p className="text-center text-sky-200 text-sm py-2">Nobody with that name.</p>
+                : suggestions.map(renderRow)}
+            </div>
+          )}
         </div>
+        {friends === null && <p className="text-center text-sky-200 py-6">Loading friends…</p>}
+        {friends !== null && !q && friends.length === 0 && <p className="text-center text-sky-200 py-6">No friends were active this week yet.</p>}
+        {friends !== null && !q && friends.length > 0 && (
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-bold text-sky-200">🎲 Friends you can give to</span>
+            <button onClick={() => setShuffleKey(k => k + 1)} className="text-xs font-bold text-sky-950 bg-sky-200 hover:bg-sky-100 rounded-full px-3 py-1">🔀 Shuffle</button>
+          </div>
+        )}
+        {!q && <div className="space-y-2">{shown.map(renderRow)}</div>}
         {splashLeft <= 0 && <p className="mt-3 text-center text-sm font-bold text-emerald-300">{festival.lamps.doneAll}</p>}
         <button onClick={onClose} className="mt-4 w-full py-2 rounded-xl bg-white/10 hover:bg-white/20 font-semibold">Close</button>
       </div>
