@@ -1040,7 +1040,7 @@ const TeacherDashboard = React.memo(({
             <Textarea rows="4" value={newLesson.content.voyager} onChange={(e) => setNewLesson(p => ({ ...p, content: { ...p.content, voyager: e.target.value }, formattedContent: { ...p.formattedContent, voyager: '' } }))} placeholder="Enter advanced content for 12+ year olds..." />
             <Input label="Header Image URL (Header Image)" value={newLesson.headerImageUrl} onChange={(e) => {
                 const headerUrl = e.target.value; let updates = { headerImageUrl: headerUrl };
-                const match = headerUrl.match(/^(.*)(\d{2,})(\.(?:png|jpg|jpeg|webp))$/i);
+                const match = headerUrl.match(/^(.*?)(\d{2,})(\.(?:png|jpg|jpeg|webp))$/i);
                 if (match) {
                   const baseUrl = match[1]; const numberStr = match[2]; const extension = match[3]; const number = parseInt(numberStr, 10); const numDigits = numberStr.length; 
                   if (!isNaN(number)) {
@@ -3351,7 +3351,7 @@ const SmartStudyApp = ({ entryRequest, onExit, isActive }) => {
     // teacher already set individually.
     const savedLessonId = editingId || updatedLessons[updatedLessons.length - 1].lessonId;
     if (savedLessonId === 'L1' && headerImageUrl) {
-      const match = headerImageUrl.match(/^(.*)(\d{2,})(\.(?:png|jpg|jpeg|webp))$/i);
+      const match = headerImageUrl.match(/^(.*?)(\d{2,})(\.(?:png|jpg|jpeg|webp))$/i);
       if (match) {
         const baseUrl = match[1]; const numberStr = match[2]; const extension = match[3];
         const baseNumber = parseInt(numberStr, 10); const numDigits = numberStr.length;
